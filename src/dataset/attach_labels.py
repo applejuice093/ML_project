@@ -14,16 +14,38 @@ from pathlib import Path
 from config import INTERIM_DIR, PROCESSED_DIR, ensure_dirs, require_storm
 
 
+RASTER_SUFFIXES = (".tif", ".tiff")
+# Must match what ingest_flood_extents.py accepts, or an ingested .json
+# product is silently skipped here.
+VECTOR_SUFFIXES = (".geojson", ".json", ".gpkg", ".shp")
+
+
+def _list_by_suffix(flood_dir: Path, suffixes: tuple[str, ...]) -> list[Path]:
+    """Files in ``flood_dir`` whose suffix (any case) is in ``suffixes``.
+
+    Results are grouped in ``suffixes`` order and sorted by name inside each
+    group. Pipeline metadata such as ``ingest.meta.json`` is never a flood
+    product and is skipped.
+    """
+    if not flood_dir.is_dir():
+        return []
+    files = [
+        p
+        for p in flood_dir.iterdir()
+        if p.is_file() and not p.name.lower().endswith(".meta.json")
+    ]
+    out: list[Path] = []
+    for suf in suffixes:
+        out += sorted(p for p in files if p.suffix.lower() == suf)
+    return out
+
+
 def list_flood_rasters(flood_dir: Path) -> list[Path]:
-    return sorted(flood_dir.glob("*.tif")) + sorted(flood_dir.glob("*.tiff"))
+    return _list_by_suffix(flood_dir, RASTER_SUFFIXES)
 
 
 def list_flood_vectors(flood_dir: Path) -> list[Path]:
-    return (
-        sorted(flood_dir.glob("*.geojson"))
-        + sorted(flood_dir.glob("*.gpkg"))
-        + sorted(flood_dir.glob("*.shp"))
-    )
+    return _list_by_suffix(flood_dir, VECTOR_SUFFIXES)
 
 
 def pick_flood_source(flood_dir: Path) -> tuple[str, Path] | None:
@@ -141,7 +163,11 @@ def main() -> None:
     nodes = gpd.read_file(nodes_path)
     picked = pick_flood_source(flood_dir)
     if picked is None:
-        print(f"No .tif/.geojson/.gpkg/.shp in {flood_dir}", file=sys.stderr)
+        print(
+            f"No flood product ({', '.join(RASTER_SUFFIXES + VECTOR_SUFFIXES)}) "
+            f"in {flood_dir}",
+            file=sys.stderr,
+        )
         sys.exit(1)
     method, source = picked
     if method == "raster_sample":

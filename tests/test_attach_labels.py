@@ -43,3 +43,19 @@ def test_pick_flood_source_vector_only_no_warning(tmp_path: Path, capsys):
 
 def test_pick_flood_source_empty(tmp_path: Path):
     assert pick_flood_source(tmp_path) is None
+
+
+def test_list_flood_vectors_accepts_json_but_not_meta_json(tmp_path: Path):
+    # ingest_flood_extents.py accepts .json and writes ingest.meta.json next to it.
+    (tmp_path / "flood.json").write_text("{}")
+    (tmp_path / "ingest.meta.json").write_text("{}")
+    assert [p.name for p in list_flood_vectors(tmp_path)] == ["flood.json"]
+
+
+def test_list_flood_rasters_is_case_insensitive(tmp_path: Path):
+    (tmp_path / "FLOOD.TIF").write_bytes(b"x")
+    assert [p.name for p in list_flood_rasters(tmp_path)] == ["FLOOD.TIF"]
+
+
+def test_list_helpers_missing_dir(tmp_path: Path):
+    assert list_flood_rasters(tmp_path / "nope") == []
