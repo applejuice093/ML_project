@@ -68,17 +68,32 @@ def bbox_center(bbox: dict[str, float]) -> tuple[float, float]:
     return lat, lon
 
 
+def _storm_entries(catalog: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the catalog's storm mappings, rejecting a malformed ``storms`` key.
+
+    A stray ``- budameru_2024_sep`` (string instead of mapping) used to fail
+    with ``AttributeError: 'str' object has no attribute 'get'``.
+    """
+    storms = catalog.get("storms") or []
+    if not isinstance(storms, list):
+        raise ValueError(f"storms must be a list, got {type(storms).__name__}")
+    for i, s in enumerate(storms):
+        if not isinstance(s, dict):
+            raise ValueError(f"storms[{i}] must be a mapping, got {s!r}")
+    return storms
+
+
 def list_storm_ids(catalog: dict[str, Any] | None = None) -> list[str]:
     """Return storm ids from the catalog (empty list if none)."""
     if catalog is None:
         catalog = load_storm_catalog()
-    return [s["id"] for s in (catalog.get("storms") or []) if s.get("id")]
+    return [s["id"] for s in _storm_entries(catalog) if s.get("id")]
 
 
 def get_storm(storm_id: str, catalog: dict[str, Any] | None = None) -> dict[str, Any]:
     if catalog is None:
         catalog = load_storm_catalog()
-    for s in catalog.get("storms", []) or []:
+    for s in _storm_entries(catalog):
         if s.get("id") == storm_id:
             return s
     known = list_storm_ids(catalog)

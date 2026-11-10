@@ -164,3 +164,11 @@ def test_validate_version_accepts_simple_names(ok):
 def test_validate_version_rejects_paths(bad):
     with pytest.raises(ValueError):
         config.validate_version(bad)
+
+
+@pytest.mark.parametrize("storms", ["budameru", ["budameru_2024_sep"]])
+def test_malformed_storms_list_raises_value_error(storms):
+    with pytest.raises(ValueError):
+        config.list_storm_ids({"storms": storms})
+    with pytest.raises(SystemExit):
+        config.require_storm("budameru_2024_sep", {"storms": storms})
