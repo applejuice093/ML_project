@@ -163,6 +163,27 @@ def require_storm(storm_id: str, catalog: dict[str, Any] | None = None) -> dict[
     return storm
 
 
+_VERSION_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+
+
+def validate_version(version: str) -> str:
+    """Return ``version`` if it is a safe single path component, else raise.
+
+    Graph versions become directory names under data/processed/, so values
+    like ``../../tmp`` or ``v1/x`` must not escape or nest the output tree.
+    """
+    if (
+        not isinstance(version, str)
+        or not version
+        or version in (".", "..")
+        or not set(version) <= _VERSION_CHARS
+    ):
+        raise ValueError(
+            f"invalid version {version!r}: use letters, digits, '.', '_' or '-'"
+        )
+    return version
+
+
 def bbox_overpass(bbox: dict[str, float]) -> str:
     """Format a bbox as Overpass expects: ``south,west,north,east``."""
     return (

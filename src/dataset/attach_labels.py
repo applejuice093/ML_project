@@ -11,7 +11,13 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config import INTERIM_DIR, PROCESSED_DIR, ensure_dirs, require_storm
+from config import (
+    INTERIM_DIR,
+    PROCESSED_DIR,
+    ensure_dirs,
+    require_storm,
+    validate_version,
+)
 
 
 RASTER_SUFFIXES = (".tif", ".tiff")
@@ -126,6 +132,10 @@ def main() -> None:
         help="Interim flood_extents/<storm_id> directory",
     )
     args = parser.parse_args()
+    try:
+        validate_version(args.graph_version)
+    except ValueError as e:
+        raise SystemExit(f"Bad --graph-version: {e}") from e
     ensure_dirs()
     require_storm(args.storm_id)
 

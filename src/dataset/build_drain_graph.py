@@ -15,7 +15,7 @@ from pathlib import Path
 
 import networkx as nx
 
-from config import INTERIM_DIR, PROCESSED_DIR, RAW_DIR, ensure_dirs
+from config import INTERIM_DIR, PROCESSED_DIR, RAW_DIR, ensure_dirs, validate_version
 
 try:
     import geopandas as gpd
@@ -239,6 +239,10 @@ def main() -> None:
     )
     parser.add_argument("--version", default="v1")
     args = parser.parse_args()
+    try:
+        validate_version(args.version)
+    except ValueError as e:
+        raise SystemExit(f"Bad --version: {e}") from e
     ensure_dirs()
 
     if not args.osm.exists():
