@@ -108,6 +108,9 @@ def vector_intersect_flood_flags(nodes, vector_path: Path) -> list[bool]:
     import geopandas as gpd
 
     flood = gpd.read_file(vector_path)
+    if nodes.crs is None:
+        # nodes.geojson is written in lon/lat (see build_drain_graph.export_geojson).
+        nodes = nodes.set_crs("EPSG:4326")
     if flood.crs is None:
         print(
             f"Warning: {vector_path.name} has no CRS; assuming {nodes.crs}",
