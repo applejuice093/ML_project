@@ -76,8 +76,30 @@ def try_opentopo(bbox: dict, dataset: str, api_key: str, out: Path) -> bool:
     except (OSError, requests.RequestException) as e:
         print(f"DEM download interrupted: {redact(str(e), api_key)}", file=sys.stderr)
         return False
+    if not is_tiff(out):
+        # OpenTopography can answer 200 with an error page instead of a raster;
+        # don't leave it where build_drain_graph.py would treat it as a DEM.
+        head = out.read_bytes()[:200].decode("utf-8", "replace")
+        out.unlink(missing_ok=True)
+        print(
+            f"OpenTopography response is not a GeoTIFF: {redact(head, api_key)}",
+            file=sys.stderr,
+        )
+        return False
     print(f"Wrote DEM → {out} ({size} bytes)")
     return True
+
+
+TIFF_MAGIC = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")  # TIFF / BigTIFF
+
+
+def is_tiff(path: Path) -> bool:
+    """True if ``path`` starts with a TIFF or BigTIFF byte-order header."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(4) in TIFF_MAGIC
+    except OSError:
+        return False
 
 
 def redact(text: str, secret: str) -> str:
