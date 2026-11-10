@@ -46,13 +46,14 @@ def test_summarize_daily_precip_empty():
 
 
 class _FakeResponse:
-    def __init__(self, payload):
+    def __init__(self, payload, status_code=200, text=""):
         self._payload = payload
-
-    def raise_for_status(self):
-        pass
+        self.status_code = status_code
+        self.text = text
 
     def json(self):
+        if self._payload is None:
+            raise ValueError("not json")
         return self._payload
 
 
@@ -74,3 +75,19 @@ def test_fetch_open_meteo_sends_expected_params(monkeypatch):
     assert calls["params"]["end_date"] == "2024-09-15"
     assert "precipitation_sum" in calls["params"]["daily"]
     assert calls["params"]["timezone"] == "Asia/Kolkata"
+
+
+def test_fetch_open_meteo_surfaces_reason(monkeypatch):
+    import fetch_rainfall
+
+    resp = _FakeResponse({"error": True, "reason": "end_date out of range"}, 400)
+    monkeypatch.setattr(fetch_rainfall.requests, "get", lambda *a, **k: resp)
+    with pytest.raises(RuntimeError, match="end_date out of range"):
+        fetch_rainfall.fetch_open_meteo(16.5, 80.6, "2024-08-25", "2024-09-15")
+
+
+def test_open_meteo_error_reason_falls_back_to_text():
+    from fetch_rainfall import open_meteo_error_reason
+
+    assert open_meteo_error_reason(_FakeResponse(None, 502, " Bad gateway ")) == "Bad gateway"
+    assert open_meteo_error_reason(_FakeResponse(None, 502, "")) == "no details"
