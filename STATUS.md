@@ -1,4 +1,4 @@
-# Dataset status (2026-10-29)
+# Dataset status (2026-11-10)
 
 ## Done
 - Repo scaffold (dataset-only)
@@ -34,6 +34,16 @@
 - Graph: DEM sampled in its own CRS (projected DEMs work); NaN nodata dropped → **rebuild graph v1 if a projected DEM was used**
 - Labels: warns when several flood products sit in one interim folder
 - Ingest: re-ingesting a file already in interim no longer crashes
+
+## Ingest/label consistency (2026-11-10, branch `upgrade/2026-11-10-ingest-label-consistency`)
+- Labels: `.json` flood products (accepted by ingest) are now found; suffixes are case-insensitive; `ingest.meta.json` is never mistaken for a flood layer; CRS-less nodes treated as WGS84
+- Ingest: `ingest.meta.json` no longer crashes on YAML-native dates; the tracked checklist is only rewritten with `--checklist`
+- CLI: `--version` / `--graph-version` must be a plain directory name (no `../`)
+- Config: malformed `storms:` entries give a clear error
+- Rainfall: Open-Meteo's error `reason` is shown; network failures exit cleanly
+- OSM / graph: failed or empty fetches and empty graphs no longer overwrite earlier outputs
+- DEM: non-GeoTIFF OpenTopography responses (error pages) are discarded
+- Tests: 96 offline pytest cases
 
 ## Local checkout
 ```
