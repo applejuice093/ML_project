@@ -2,7 +2,14 @@
 
 from pathlib import Path
 
-from ingest_flood_extents import copy_with_sidecars, is_allowed_flood_input
+import json
+from datetime import date
+
+from ingest_flood_extents import (
+    copy_with_sidecars,
+    is_allowed_flood_input,
+    storm_window_json,
+)
 
 
 def test_copy_with_sidecars_copies_shapefile_parts(tmp_path):
@@ -52,3 +59,10 @@ def test_copy_with_sidecars_is_noop_for_file_already_in_dest(tmp_path):
     copied = copy_with_sidecars(dest / "flood.shp", dest)
     assert [p.name for p in copied] == ["flood.shp", "flood.dbf"]
     assert (dest / "flood.shp").read_bytes() == b"x"
+
+
+def test_storm_window_json_handles_yaml_native_dates():
+    storm = {"id": "s", "start_date": date(2024, 8, 31), "end_date": "2024-09-09"}
+    window = storm_window_json(storm)
+    assert window == {"start": "2024-08-31", "end": "2024-09-09"}
+    json.dumps(window)  # must be serialisable

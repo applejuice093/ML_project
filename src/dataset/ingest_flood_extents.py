@@ -14,7 +14,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config import INTERIM_DIR, RAW_DIR, ensure_dirs, require_storm
+from config import INTERIM_DIR, RAW_DIR, ensure_dirs, parse_iso_date, require_storm
 
 # A shapefile is only usable together with its sidecar files.
 SHAPEFILE_SIDECARS = (".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx")
@@ -24,6 +24,19 @@ ALLOWED_INPUT_EXTENSIONS = {".tif", ".tiff", ".geojson", ".json", ".gpkg", ".shp
 def is_allowed_flood_input(path: Path) -> bool:
     """True if ``path`` looks like an observed flood-extent file we can ingest."""
     return path.suffix.lower() in ALLOWED_INPUT_EXTENSIONS
+
+
+def storm_window_json(storm: dict) -> dict[str, str]:
+    """Storm window as ISO strings for ingest.meta.json.
+
+    Unquoted YAML dates load as ``datetime.date``, which ``json.dump`` cannot
+    serialise, so the meta write used to crash after the file was copied.
+    """
+    sid = storm.get("id", "?")
+    return {
+        "start": parse_iso_date(storm.get("start_date"), f"{sid} start_date").isoformat(),
+        "end": parse_iso_date(storm.get("end_date"), f"{sid} end_date").isoformat(),
+    }
 
 
 def _copy_into(src: Path, dest_dir: Path) -> Path:
@@ -141,10 +154,7 @@ def main() -> None:
     meta = {
         "ingested_at_utc": datetime.now(timezone.utc).isoformat(),
         "storm_id": args.storm_id,
-        "storm_window": {
-            "start": storm.get("start_date"),
-            "end": storm.get("end_date"),
-        },
+        "storm_window": storm_window_json(storm),
         "source_path": str(src),
         "interim_path": str(dest),
         "copied_files": [p.name for p in copied],
