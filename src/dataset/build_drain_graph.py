@@ -252,6 +252,14 @@ def main() -> None:
     gdf = load_waterways(args.osm)
     print(f"Loaded {len(gdf)} waterway features from {args.osm}")
     G = graph_from_lines(gdf)
+    if G.number_of_edges() == 0:
+        # Writing an empty graph would overwrite a good v1 build with nothing.
+        print(
+            f"No usable LineStrings in {args.osm} ({len(gdf)} features); "
+            "re-run fetch_osm_drains.py. Nothing written.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     dem_path = args.dem
     if dem_path is None:
         dem_path = find_default_dem(RAW_DIR / "dem")
