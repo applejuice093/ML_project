@@ -118,10 +118,11 @@ def main() -> None:
     args = parser.parse_args()
     ensure_dirs()
 
-    checklist_path = RAW_DIR / "flood_extents" / "CHECKLIST_SEP2024.md"
-    checklist_path.write_text(CHECKLIST.strip() + "\n", encoding="utf-8")
-
     if args.checklist or args.input is None:
+        # Only (re)write the tracked checklist when it is actually requested,
+        # so a normal ingest run does not touch files under data/raw/.
+        checklist_path = RAW_DIR / "flood_extents" / "CHECKLIST_SEP2024.md"
+        checklist_path.write_text(CHECKLIST.strip() + "\n", encoding="utf-8")
         print(CHECKLIST)
         print(f"Checklist also written → {checklist_path}")
         if args.input is None and not args.checklist:
