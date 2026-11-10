@@ -149,12 +149,20 @@ def main() -> None:
 
     print(f"Bbox (S,W,N,E): {bbox_str}")
     query = build_query(bbox_str)
-    data = overpass_fetch(query)
+    try:
+        data = overpass_fetch(query)
+    except RuntimeError as e:
+        raise SystemExit(f"{e}\nTry again later; existing GeoJSON was left untouched.") from e
     n_el = len(data.get("elements", []))
     print(f"Overpass elements: {n_el}")
 
     gj = elements_to_geojson(data)
     n_feat = len(gj["features"])
+    if n_feat == 0:
+        raise SystemExit(
+            f"Overpass returned no waterway LineStrings for {bbox_str}; "
+            "not overwriting the existing GeoJSON."
+        )
     meta = {
         "fetched_at_utc": datetime.now(timezone.utc).isoformat(),
         "bbox": bbox,
