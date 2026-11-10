@@ -44,7 +44,7 @@ Local path: `C:\A\PROJECT\ML_project`.
 | `OSM GeoJSON missing` from `build_drain_graph.py` | Fetch not run | `python src/dataset/fetch_osm_drains.py` |
 | Graph builds but `elev_m` is absent / `n_nodes_with_elev=0` | No DEM GeoTIFF or no rasterio | Place a `.tif` under `data/raw/dem/` and optionally `pip install rasterio` |
 | `attach_labels.py` exits 2 | No ingested flood extents | Drop an observed product and run `ingest_flood_extents.py --input …` |
-| `Unsupported input extension` on ingest | Wrong file type | Use `.tif`/`.tiff`/`.geojson`/`.gpkg`/`.shp` only |
+| `Unsupported input extension` on ingest | Wrong file type | Use `.tif`/`.tiff`/`.geojson`/`.json`/`.gpkg`/`.shp` only (any case); `attach_labels.py` reads the same set |
 | Overpass timeouts | Mirror busy | Script retries several mirrors; re-run later |
 | `Bad --storm-id '…'` | Typo, or the catalog entry is inconsistent | Use an id from `storm_catalog.yaml`; the message lists known ids |
 | `elev_m` missing with a DEM present | DEM nodata everywhere, or wrong file auto-picked | Pass `--dem` explicitly; the build logs which DEM it used |
@@ -52,6 +52,11 @@ Local path: `C:\A\PROJECT\ML_project`.
 | `Open-Meteo returned no daily rows` | Window outside the archive range | Check the storm's `rainfall_fetch` dates |
 | `Warning: using X; ignoring [...]` from `attach_labels.py` | Several products in one interim folder | Keep one flood product per storm (move the others out) |
 | `*.part` file in `data/raw/dem/` | DEM download was interrupted | Delete it and re-run `download_dem.py` |
+| `Bad --version` / `Bad --graph-version` | Version contains `/`, spaces or `..` | Use a plain name such as `v1`, `v2` or `v1_dem30` |
+| `Open-Meteo HTTP 400: …` | Request rejected (reason is printed) | Usually dates outside the archive; fix `rainfall_fetch` in the catalog |
+| `OpenTopography response is not a GeoTIFF` | Bad/expired API key or quota page | Check `OPENTOPOGRAPHY_API_KEY`; nothing was saved as a DEM |
+| `No usable LineStrings … Nothing written` | Empty or broken OSM GeoJSON | Re-run `fetch_osm_drains.py`; the previous graph is kept |
+| `storms[0] must be a mapping` | Catalog entry is a bare string | Each storm needs `id:`, `start_date:`, `end_date:` keys |
 | Tests need network | They must not | Suite is offline; if a test hits the network, that is a bug |
 
 ## Rebuild checklist
