@@ -32,7 +32,12 @@ def load_storm_catalog(path: Path | None = None) -> dict[str, Any]:
     if not p.is_file():
         raise FileNotFoundError(f"storm catalog not found: {p}")
     with open(p, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+        try:
+            data = yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            # A stray tab or unbalanced quote used to surface as a long
+            # PyYAML traceback without saying which file was broken.
+            raise ValueError(f"storm catalog {p} is not valid YAML: {e}") from e
     if not isinstance(data, dict):
         raise ValueError(f"storm catalog must be a mapping, got {type(data).__name__}")
     return data

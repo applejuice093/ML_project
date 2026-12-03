@@ -46,3 +46,18 @@ def test_catalog_problems_reports_every_issue():
     assert "duplicate id 'a'" in problems[1]
     assert "expected a mapping" in problems[2]
     assert "storms[3]" in problems[3]
+
+
+def test_load_storm_catalog_reports_yaml_errors_with_path(tmp_path):
+    bad = tmp_path / "storm_catalog.yaml"
+    bad.write_text("storms:\n  - id: x\n\tname: tab-indented\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="not valid YAML") as exc:
+        config.load_storm_catalog(bad)
+    assert str(bad) in str(exc.value)
+
+
+def test_load_storm_catalog_rejects_non_mapping(tmp_path):
+    bad = tmp_path / "storm_catalog.yaml"
+    bad.write_text("- just\n- a list\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="must be a mapping"):
+        config.load_storm_catalog(bad)
