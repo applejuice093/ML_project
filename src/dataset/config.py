@@ -201,8 +201,45 @@ def ensure_dirs() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
 
+def catalog_problems(catalog: dict[str, Any]) -> list[str]:
+    """Return every problem found in ``catalog`` (empty list if it is valid).
+
+    Unlike ``require_storm`` this checks the bbox and *all* storms at once,
+    including duplicate ids, so a hand-edited catalog can be checked in one go.
+    """
+    problems: list[str] = []
+    try:
+        get_bbox(catalog)
+    except ValueError as e:
+        problems.append(f"study_area.bbox: {e}")
+    seen: set[str] = set()
+    for i, storm in enumerate(catalog.get("storms") or []):
+        if not isinstance(storm, dict):
+            problems.append(f"storms[{i}]: expected a mapping, got {type(storm).__name__}")
+            continue
+        sid = storm.get("id")
+        if sid in seen:
+            problems.append(f"storms[{i}]: duplicate id {sid!r}")
+        if sid:
+            seen.add(sid)
+        try:
+            validate_storm(storm)
+        except ValueError as e:
+            problems.append(f"storms[{i}]: {e}")
+    return problems
+
+
 if __name__ == "__main__":
+    # ``python src/dataset/config.py`` prints the resolved settings and exits
+    # non-zero if storm_catalog.yaml has any problem.
     cat = load_storm_catalog()
     print("REPO_ROOT", REPO_ROOT)
-    print("bbox", get_bbox(cat))
     print("storms", list_storm_ids(cat))
+    issues = catalog_problems(cat)
+    if issues:
+        print(f"{STORMS_PATH}: {len(issues)} problem(s)")
+        for issue in issues:
+            print(f"  - {issue}")
+        raise SystemExit(1)
+    print("bbox", get_bbox(cat))
+    print("catalog OK")
