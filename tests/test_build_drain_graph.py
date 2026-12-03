@@ -9,6 +9,7 @@ from shapely.geometry import LineString, MultiLineString  # noqa: E402
 
 from build_drain_graph import (  # noqa: E402
     clean_elevation,
+    export_geojson,
     find_default_dem,
     graph_component_stats,
     graph_from_lines,
@@ -145,3 +146,28 @@ def test_lonlat_to_crs_projects_to_utm44n():
     # whose false easting is 500 km.
     assert 440_000 < x < 480_000
     assert 1_800_000 < y < 1_850_000
+
+
+def test_multilinestring_parts_become_edges_and_export_round_trips(tmp_path):
+    import json
+
+    gdf = gpd.GeoDataFrame(
+        {"waterway": ["canal"]},
+        geometry=[
+            MultiLineString(
+                [[(80.60, 16.50), (80.61, 16.50)], [(80.61, 16.50), (80.61, 16.51)]]
+            )
+        ],
+        crs="EPSG:4326",
+    )
+    G = graph_from_lines(gdf)
+    assert G.number_of_nodes() == 3 and G.number_of_edges() == 2
+
+    nodes_p, edges_p = tmp_path / "g" / "nodes.geojson", tmp_path / "g" / "edges.geojson"
+    export_geojson(G, nodes_p, edges_p)
+    nodes = json.loads(nodes_p.read_text())
+    edges = json.loads(edges_p.read_text())
+    assert len(nodes["features"]) == 3
+    assert len(edges["features"]) == 2
+    props = edges["features"][0]["properties"]
+    assert props["waterway"] == "canal" and props["length_m"] > 1000

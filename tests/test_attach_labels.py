@@ -2,7 +2,12 @@
 
 from pathlib import Path
 
-from attach_labels import list_flood_rasters, list_flood_vectors, pick_flood_source
+from attach_labels import (
+    list_flood_rasters,
+    list_flood_vectors,
+    pick_flood_source,
+    vector_intersect_flood_flags,
+)
 
 
 def test_list_flood_rasters_finds_tif_and_tiff(tmp_path: Path):
@@ -43,3 +48,50 @@ def test_pick_flood_source_vector_only_no_warning(tmp_path: Path, capsys):
 
 def test_pick_flood_source_empty(tmp_path: Path):
     assert pick_flood_source(tmp_path) is None
+
+
+def test_list_flood_vectors_accepts_json_but_not_meta_json(tmp_path: Path):
+    # ingest_flood_extents.py accepts .json and writes ingest.meta.json next to it.
+    (tmp_path / "flood.json").write_text("{}")
+    (tmp_path / "ingest.meta.json").write_text("{}")
+    assert [p.name for p in list_flood_vectors(tmp_path)] == ["flood.json"]
+
+
+def test_list_flood_rasters_is_case_insensitive(tmp_path: Path):
+    (tmp_path / "FLOOD.TIF").write_bytes(b"x")
+    assert [p.name for p in list_flood_rasters(tmp_path)] == ["FLOOD.TIF"]
+
+
+def test_list_helpers_missing_dir(tmp_path: Path):
+    assert list_flood_rasters(tmp_path / "nope") == []
+
+
+def _nodes(crs="EPSG:4326"):
+    import geopandas as gpd
+    from shapely.geometry import Point
+
+    return gpd.GeoDataFrame(
+        geometry=[Point(80.60, 16.50), Point(80.68, 16.56)], crs=crs
+    )
+
+
+def _write_flood(path: Path, crs):
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    gdf = gpd.GeoDataFrame(geometry=[box(80.59, 16.49, 80.61, 16.51)], crs="EPSG:4326")
+    if crs is not None:
+        gdf = gdf.to_crs(crs)
+    gdf.to_file(path, driver="GeoJSON")
+
+
+def test_vector_flags_reproject_projected_flood_layer(tmp_path: Path):
+    path = tmp_path / "flood.geojson"
+    _write_flood(path, "EPSG:32644")
+    assert vector_intersect_flood_flags(_nodes(), path) == [True, False]
+
+
+def test_vector_flags_handle_nodes_without_crs(tmp_path: Path):
+    path = tmp_path / "flood.geojson"
+    _write_flood(path, None)
+    assert vector_intersect_flood_flags(_nodes(crs=None), path) == [True, False]

@@ -40,8 +40,24 @@ def fetch_open_meteo(
         "timezone": "Asia/Kolkata",
     }
     r = requests.get(ARCHIVE_URL, params=params, timeout=120)
-    r.raise_for_status()
+    if r.status_code >= 400:
+        # Open-Meteo explains 4xx errors (e.g. dates outside the archive) in a
+        # JSON "reason" field that raise_for_status() would throw away.
+        raise RuntimeError(
+            f"Open-Meteo HTTP {r.status_code}: {open_meteo_error_reason(r)}"
+        )
     return r.json()
+
+
+def open_meteo_error_reason(response) -> str:
+    """Best-effort error text from an Open-Meteo error response."""
+    try:
+        body = response.json()
+    except ValueError:
+        return (response.text or "").strip()[:300] or "no details"
+    if isinstance(body, dict) and body.get("reason"):
+        return str(body["reason"])
+    return str(body)[:300]
 
 
 def write_csv(daily: dict, path: Path) -> int:
@@ -111,7 +127,10 @@ def main() -> None:
         raise SystemExit(f"Invalid rainfall window: {e}") from e
 
     print(f"Storm {args.storm_id}: {start} → {end} @ ({lat:.4f}, {lon:.4f})")
-    data = fetch_open_meteo(lat, lon, start, end)
+    try:
+        data = fetch_open_meteo(lat, lon, start, end)
+    except (requests.RequestException, RuntimeError, ValueError) as e:
+        raise SystemExit(f"Rainfall fetch failed: {e}") from e
     daily = data.get("daily") or {}
     out_csv = RAW_DIR / "rainfall" / f"{args.storm_id}_openmeteo_daily.csv"
     out_json = RAW_DIR / "rainfall" / f"{args.storm_id}_openmeteo_daily.json"

@@ -161,3 +161,22 @@ def test_require_storm_exits_on_inconsistent_entry():
     cat = {"storms": [{"id": "s", "start_date": "2024-09-09", "end_date": "2024-08-31"}]}
     with pytest.raises(SystemExit, match="after"):
         config.require_storm("s", cat)
+
+
+@pytest.mark.parametrize("ok", ["v1", "v2.1", "exp_dem-30m"])
+def test_validate_version_accepts_simple_names(ok):
+    assert config.validate_version(ok) == ok
+
+
+@pytest.mark.parametrize("bad", ["", ".", "..", "../x", "v1/x", "v 1", "v1\\x"])
+def test_validate_version_rejects_paths(bad):
+    with pytest.raises(ValueError):
+        config.validate_version(bad)
+
+
+@pytest.mark.parametrize("storms", ["budameru", ["budameru_2024_sep"]])
+def test_malformed_storms_list_raises_value_error(storms):
+    with pytest.raises(ValueError):
+        config.list_storm_ids({"storms": storms})
+    with pytest.raises(SystemExit):
+        config.require_storm("budameru_2024_sep", {"storms": storms})
