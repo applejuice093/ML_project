@@ -108,6 +108,27 @@ def stream_to_file(chunks, out: Path) -> int:
     return size
 
 
+def dem_out_warning(out: Path, dem_dir: Path) -> str | None:
+    """Explain why build_drain_graph.py will not find ``out`` by itself.
+
+    The graph build only auto-picks ``*.tif``/``*.tiff`` files directly in
+    ``data/raw/dem/``; anything else silently produced a graph with no
+    elevations unless ``--dem`` was passed.
+    """
+    reasons = []
+    if out.suffix.lower() not in (".tif", ".tiff"):
+        reasons.append(f"it does not end in .tif/.tiff (got {out.suffix or 'no suffix'!r})")
+    if out.resolve().parent != dem_dir.resolve():
+        reasons.append(f"it is not directly inside {dem_dir}")
+    if not reasons:
+        return None
+    return (
+        f"Note: build_drain_graph.py will not pick up {out} automatically because "
+        + " and ".join(reasons)
+        + f"; pass --dem {out} when building the graph."
+    )
+
+
 def write_meta(path: Path, payload: dict) -> None:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(payload, f, indent=2)
@@ -141,6 +162,9 @@ def main() -> None:
     print(f"Wrote {readme}")
 
     out = args.out or (dem_dir / f"opentopo_{args.dataset.lower()}_vijayawada_bbox.tif")
+    note = dem_out_warning(out, dem_dir)
+    if note and not args.document_only:
+        print(note, file=sys.stderr)
     meta_path = dem_dir / "dem_source.meta.json"
     meta = {
         "updated_at_utc": datetime.now(timezone.utc).isoformat(),
