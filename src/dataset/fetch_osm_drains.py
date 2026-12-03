@@ -83,6 +83,59 @@ def overpass_fetch(query: str, timeout: int = 200, retry_delay_s: float = 5.0) -
     raise RuntimeError(f"All Overpass endpoints failed: {last_err}")
 
 
+INHERITED_RELATION_TAGS = ("waterway", "name")
+
+
+def waterway_relation_member_tags(data: dict) -> dict[int, dict]:
+    """Map member way id -> tags inherited from its ``type=waterway`` relation.
+
+    Only ``waterway`` and ``name`` are inherited, plus ``osm_relation_id`` to
+    trace the source. Multipolygon relations (riverbank areas) are ignored:
+    their member ways are area outlines, not drain lines. If a way belongs to
+    several relations, the one with the lowest id wins (deterministic).
+    """
+    out: dict[int, dict] = {}
+    rels = sorted(
+        (el for el in data.get("elements", []) if el.get("type") == "relation"),
+        key=lambda el: el.get("id", 0),
+    )
+    for rel in rels:
+        rtags = rel.get("tags") or {}
+        if rtags.get("type") != "waterway" or "waterway" not in rtags:
+            continue
+        inherited = {k: rtags[k] for k in INHERITED_RELATION_TAGS if k in rtags}
+        inherited["osm_relation_id"] = rel["id"]
+        for m in rel.get("members") or []:
+            if m.get("type") == "way" and "ref" in m:
+                out.setdefault(m["ref"], inherited)
+    return out
+
+
+def split_at_missing_nodes(
+    node_ids: list[int], nodes: dict[int, tuple[float, float]]
+) -> list[list[list[float]]]:
+    """Turn a way's node ids into coordinate runs, breaking at missing nodes.
+
+    Overpass can return a way without some of its nodes (truncated or
+    partial results). Skipping the missing ids used to join the remaining
+    vertices with a straight line that cuts across the gap, inventing a
+    drain connection that does not exist. Runs shorter than 2 points are
+    dropped.
+    """
+    parts: list[list[list[float]]] = []
+    run: list[list[float]] = []
+    for nid in node_ids:
+        if nid in nodes:
+            run.append(list(nodes[nid]))
+            continue
+        if len(run) >= 2:
+            parts.append(run)
+        run = []
+    if len(run) >= 2:
+        parts.append(run)
+    return parts
+
+
 def elements_to_geojson(data: dict) -> dict:
     """Minimal OSM JSON → GeoJSON (LineStrings for ways).
 
@@ -102,27 +155,36 @@ def elements_to_geojson(data: dict) -> dict:
         prev = ways.get(el["id"])
         if prev is None or (not prev.get("tags") and el.get("tags")):
             ways[el["id"]] = el
+    parent_tags = waterway_relation_member_tags(data)
     features = []
     for el in ways.values():
         tags = el.get("tags", {}) or {}
+        # Untagged members of a type=waterway relation (e.g. a canal mapped
+        # as a relation of plain ways) inherit the relation's waterway tags,
+        # otherwise those stretches silently vanished from the network.
+        if "waterway" not in tags and el["id"] in parent_tags:
+            tags = {**parent_tags[el["id"]], **tags}
         # Skeleton copies from relation recursion can win when no tagged
         # duplicate exists; they have no waterway=* and are not drains.
         if "waterway" not in tags:
             continue
-        coords = []
-        for nid in el.get("nodes", []):
-            if nid in nodes:
-                coords.append(list(nodes[nid]))
-        if len(coords) < 2:
+        parts = split_at_missing_nodes(el.get("nodes", []), nodes)
+        if not parts:
             continue
+        if len(parts) == 1:
+            geometry = {"type": "LineString", "coordinates": parts[0]}
+        else:
+            geometry = {"type": "MultiLineString", "coordinates": parts}
         features.append(
             {
                 "type": "Feature",
-                "geometry": {"type": "LineString", "coordinates": coords},
+                "geometry": geometry,
+                # Tags first so a stray "osm_id"/"osm_type" tag cannot
+                # overwrite the real way id used to trace features back.
                 "properties": {
+                    **tags,
                     "osm_id": el["id"],
                     "osm_type": "way",
-                    **tags,
                 },
             }
         )

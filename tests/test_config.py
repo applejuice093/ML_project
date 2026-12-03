@@ -25,6 +25,14 @@ def test_get_bbox_falls_back_to_default():
     assert config.get_bbox({"study_area": {}}) == config.DEFAULT_BBOX
 
 
+@pytest.mark.parametrize(
+    "catalog",
+    [{}, {"study_area": None}, {"study_area": {"bbox": None}}],
+)
+def test_get_bbox_falls_back_when_yaml_sections_are_empty(catalog):
+    assert config.get_bbox(catalog) == config.DEFAULT_BBOX
+
+
 def test_get_storm_unknown_raises():
     with pytest.raises(KeyError):
         config.get_storm("does_not_exist", {"storms": []})

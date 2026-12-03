@@ -30,6 +30,10 @@ data/processed/labeled/
 data/interim/flood_extents/
 data/interim/drain_graph/
 
+# Overpass waterway dumps can be several MB; regenerate with
+# fetch_osm_drains.py (the small .meta.json next to it stays tracked)
+data/raw/osm/*.geojson
+
 # Local rainfall JSON dumps (CSV + .meta.json stay tracked when small)
 data/raw/rainfall/*_openmeteo_daily.json
 

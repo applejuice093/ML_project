@@ -62,6 +62,20 @@ python src/dataset/build_drain_graph.py --version v1
 python src/dataset/attach_labels.py --storm-id budameru_2024_sep --graph-version v1
 ```
 
+## How OSM waterways become graph edges
+
+- Ways tagged `waterway=*` are kept; untagged ways that belong to a
+  `type=waterway` relation inherit its `waterway`/`name` tags (and record
+  `osm_relation_id`). Members of `multipolygon` riverbank relations are area
+  outlines and are skipped.
+- If Overpass returns a way with some nodes missing, the way is split into a
+  `MultiLineString` at the gap instead of drawing a straight line across it.
+- `build_drain_graph.py` turns every LineString / MultiLineString segment into
+  an edge; Point or Polygon waterway features are ignored.
+- `download_dem.py --out` warns when the file will not be auto-detected by the
+  graph build (not a `.tif`/`.tiff` directly in `data/raw/dem/`); pass
+  `--dem <path>` to `build_drain_graph.py` in that case.
+
 ## Storm catalog rules
 
 Each entry in `data/storms/storm_catalog.yaml` needs an `id`, `start_date` and
@@ -69,6 +83,15 @@ Each entry in `data/storms/storm_catalog.yaml` needs an `id`, `start_date` and
 the storm window, and `rainfall_fetch` may widen the rainfall window. `pytest`
 checks every entry (`config.validate_storm`), and the scripts refuse an unknown
 or inconsistent `--storm-id`.
+
+After editing the catalog, check it in one go (bbox, every storm, duplicate ids):
+
+```bash
+python src/dataset/config.py   # prints "catalog OK" or lists every problem, exit 1
+```
+
+An empty `study_area:` or `bbox:` falls back to the built-in Vijayawada–Budameru
+bbox; non-numeric or out-of-range bbox values are reported by key name.
 
 ## Clone onto Windows
 

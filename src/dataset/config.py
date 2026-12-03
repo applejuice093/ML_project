@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,12 @@ def load_storm_catalog(path: Path | None = None) -> dict[str, Any]:
     if not p.is_file():
         raise FileNotFoundError(f"storm catalog not found: {p}")
     with open(p, encoding="utf-8") as f:
-        data = yaml.safe_load(f)
+        try:
+            data = yaml.safe_load(f)
+        except yaml.YAMLError as e:
+            # A stray tab or unbalanced quote used to surface as a long
+            # PyYAML traceback without saying which file was broken.
+            raise ValueError(f"storm catalog {p} is not valid YAML: {e}") from e
     if not isinstance(data, dict):
         raise ValueError(f"storm catalog must be a mapping, got {type(data).__name__}")
     return data
@@ -42,10 +48,22 @@ BBOX_KEYS = ("min_lat", "max_lat", "min_lon", "max_lon")
 
 def validate_bbox(bbox: dict[str, Any]) -> dict[str, float]:
     """Return a float-typed copy of ``bbox`` or raise ValueError if malformed."""
+    if not isinstance(bbox, dict):
+        raise ValueError(f"bbox must be a mapping, got {type(bbox).__name__}")
     missing = [k for k in BBOX_KEYS if k not in bbox]
     if missing:
         raise ValueError(f"bbox missing keys: {missing}")
-    out = {k: float(bbox[k]) for k in BBOX_KEYS}
+    out: dict[str, float] = {}
+    for k in BBOX_KEYS:
+        # bool is an int subclass; "min_lat: yes" in YAML is a typo, not 1.0.
+        if isinstance(bbox[k], bool):
+            raise ValueError(f"bbox {k} must be a number, got {bbox[k]!r}")
+        try:
+            out[k] = float(bbox[k])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"bbox {k} must be a number, got {bbox[k]!r}") from e
+        if not math.isfinite(out[k]):
+            raise ValueError(f"bbox {k} must be finite, got {bbox[k]!r}")
     if not (-90 <= out["min_lat"] < out["max_lat"] <= 90):
         raise ValueError(f"invalid latitude range: {out['min_lat']}..{out['max_lat']}")
     if not (-180 <= out["min_lon"] < out["max_lon"] <= 180):
@@ -57,7 +75,10 @@ def get_bbox(catalog: dict[str, Any] | None = None) -> dict[str, float]:
     """Study-area bbox from the storm catalog (falls back to DEFAULT_BBOX)."""
     if catalog is None:
         catalog = load_storm_catalog()
-    return validate_bbox(catalog.get("study_area", {}).get("bbox", DEFAULT_BBOX))
+    # ``study_area:`` or ``bbox:`` left empty in YAML loads as None, which
+    # used to crash with "'NoneType' object has no attribute 'get'".
+    study_area = catalog.get("study_area") or {}
+    return validate_bbox(study_area.get("bbox") or DEFAULT_BBOX)
 
 
 def bbox_center(bbox: dict[str, float]) -> tuple[float, float]:
@@ -185,8 +206,45 @@ def ensure_dirs() -> None:
         d.mkdir(parents=True, exist_ok=True)
 
 
+def catalog_problems(catalog: dict[str, Any]) -> list[str]:
+    """Return every problem found in ``catalog`` (empty list if it is valid).
+
+    Unlike ``require_storm`` this checks the bbox and *all* storms at once,
+    including duplicate ids, so a hand-edited catalog can be checked in one go.
+    """
+    problems: list[str] = []
+    try:
+        get_bbox(catalog)
+    except ValueError as e:
+        problems.append(f"study_area.bbox: {e}")
+    seen: set[str] = set()
+    for i, storm in enumerate(catalog.get("storms") or []):
+        if not isinstance(storm, dict):
+            problems.append(f"storms[{i}]: expected a mapping, got {type(storm).__name__}")
+            continue
+        sid = storm.get("id")
+        if sid in seen:
+            problems.append(f"storms[{i}]: duplicate id {sid!r}")
+        if sid:
+            seen.add(sid)
+        try:
+            validate_storm(storm)
+        except ValueError as e:
+            problems.append(f"storms[{i}]: {e}")
+    return problems
+
+
 if __name__ == "__main__":
+    # ``python src/dataset/config.py`` prints the resolved settings and exits
+    # non-zero if storm_catalog.yaml has any problem.
     cat = load_storm_catalog()
     print("REPO_ROOT", REPO_ROOT)
-    print("bbox", get_bbox(cat))
     print("storms", list_storm_ids(cat))
+    issues = catalog_problems(cat)
+    if issues:
+        print(f"{STORMS_PATH}: {len(issues)} problem(s)")
+        for issue in issues:
+            print(f"  - {issue}")
+        raise SystemExit(1)
+    print("bbox", get_bbox(cat))
+    print("catalog OK")

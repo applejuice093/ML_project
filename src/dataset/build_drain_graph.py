@@ -50,11 +50,19 @@ def graph_from_lines(gdf) -> nx.Graph:
     share a vertex are joined. Duplicate segments are added once.
     """
     G = nx.Graph()
-    for idx, row in gdf.iterrows():
+    for _, row in gdf.iterrows():
         geom = row.geometry
         if geom is None or geom.is_empty:
             continue
-        lines = [geom] if geom.geom_type == "LineString" else list(geom.geoms)
+        if geom.geom_type == "LineString":
+            lines = [geom]
+        elif geom.geom_type in ("MultiLineString", "GeometryCollection"):
+            lines = list(geom.geoms)
+        else:
+            # OSM waterways occasionally come back as Points or Polygons
+            # (e.g. a mapped pond); they have no ``.geoms`` and used to crash
+            # the build with AttributeError. They are not drain segments.
+            continue
         props = {k: row[k] for k in gdf.columns if k != "geometry"}
         # JSON-serialize non-primitive props for GraphML later
         clean = {}
@@ -84,11 +92,11 @@ def graph_from_lines(gdf) -> nx.Graph:
                     G.add_node(u, lon=u[0], lat=u[1])
                 if v not in G:
                     G.add_node(v, lon=v[0], lat=v[1])
+                if G.has_edge(u, v):
+                    continue
                 length_deg = (
                     (u[0] - v[0]) ** 2 + (u[1] - v[1]) ** 2
                 ) ** 0.5
-                if G.has_edge(u, v):
-                    continue
                 length_m = haversine_m(u[0], u[1], v[0], v[1])
                 G.add_edge(u, v, length_deg=length_deg, length_m=length_m, **clean)
     return G
