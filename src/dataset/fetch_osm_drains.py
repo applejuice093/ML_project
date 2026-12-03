@@ -111,6 +111,31 @@ def waterway_relation_member_tags(data: dict) -> dict[int, dict]:
     return out
 
 
+def split_at_missing_nodes(
+    node_ids: list[int], nodes: dict[int, tuple[float, float]]
+) -> list[list[list[float]]]:
+    """Turn a way's node ids into coordinate runs, breaking at missing nodes.
+
+    Overpass can return a way without some of its nodes (truncated or
+    partial results). Skipping the missing ids used to join the remaining
+    vertices with a straight line that cuts across the gap, inventing a
+    drain connection that does not exist. Runs shorter than 2 points are
+    dropped.
+    """
+    parts: list[list[list[float]]] = []
+    run: list[list[float]] = []
+    for nid in node_ids:
+        if nid in nodes:
+            run.append(list(nodes[nid]))
+            continue
+        if len(run) >= 2:
+            parts.append(run)
+        run = []
+    if len(run) >= 2:
+        parts.append(run)
+    return parts
+
+
 def elements_to_geojson(data: dict) -> dict:
     """Minimal OSM JSON → GeoJSON (LineStrings for ways).
 
@@ -143,16 +168,17 @@ def elements_to_geojson(data: dict) -> dict:
         # duplicate exists; they have no waterway=* and are not drains.
         if "waterway" not in tags:
             continue
-        coords = []
-        for nid in el.get("nodes", []):
-            if nid in nodes:
-                coords.append(list(nodes[nid]))
-        if len(coords) < 2:
+        parts = split_at_missing_nodes(el.get("nodes", []), nodes)
+        if not parts:
             continue
+        if len(parts) == 1:
+            geometry = {"type": "LineString", "coordinates": parts[0]}
+        else:
+            geometry = {"type": "MultiLineString", "coordinates": parts}
         features.append(
             {
                 "type": "Feature",
-                "geometry": {"type": "LineString", "coordinates": coords},
+                "geometry": geometry,
                 "properties": {
                     "osm_id": el["id"],
                     "osm_type": "way",

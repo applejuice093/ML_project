@@ -1,6 +1,10 @@
 """Tests for waterway relations and gaps in Overpass way geometry."""
 
-from fetch_osm_drains import elements_to_geojson, waterway_relation_member_tags
+from fetch_osm_drains import (
+    elements_to_geojson,
+    split_at_missing_nodes,
+    waterway_relation_member_tags,
+)
 
 NODES = [
     {"type": "node", "id": 1, "lon": 80.60, "lat": 16.50},
@@ -72,3 +76,25 @@ def test_lowest_relation_id_wins_for_shared_members():
         "name": "A",
         "osm_relation_id": 3,
     }
+
+
+def test_way_with_missing_node_is_split_not_bridged():
+    nodes = NODES + [{"type": "node", "id": 4, "lon": 80.63, "lat": 16.53}]
+    data = {
+        "elements": nodes
+        + [{"type": "way", "id": 40, "nodes": [1, 2, 99, 3, 4], "tags": {"waterway": "drain"}}]
+    }
+    (feat,) = elements_to_geojson(data)["features"]
+    assert feat["geometry"] == {
+        "type": "MultiLineString",
+        "coordinates": [[[80.60, 16.50], [80.61, 16.51]], [[80.62, 16.52], [80.63, 16.53]]],
+    }
+
+
+def test_split_at_missing_nodes_drops_single_point_runs():
+    coords = {n["id"]: (n["lon"], n["lat"]) for n in NODES}
+    assert split_at_missing_nodes([1, 99, 2, 3], coords) == [
+        [[80.61, 16.51], [80.62, 16.52]]
+    ]
+    assert split_at_missing_nodes([1, 99, 2], coords) == []
+    assert split_at_missing_nodes([], coords) == []
