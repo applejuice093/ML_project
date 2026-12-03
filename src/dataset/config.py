@@ -57,7 +57,10 @@ def get_bbox(catalog: dict[str, Any] | None = None) -> dict[str, float]:
     """Study-area bbox from the storm catalog (falls back to DEFAULT_BBOX)."""
     if catalog is None:
         catalog = load_storm_catalog()
-    return validate_bbox(catalog.get("study_area", {}).get("bbox", DEFAULT_BBOX))
+    # ``study_area:`` or ``bbox:`` left empty in YAML loads as None, which
+    # used to crash with "'NoneType' object has no attribute 'get'".
+    study_area = catalog.get("study_area") or {}
+    return validate_bbox(study_area.get("bbox") or DEFAULT_BBOX)
 
 
 def bbox_center(bbox: dict[str, float]) -> tuple[float, float]:
