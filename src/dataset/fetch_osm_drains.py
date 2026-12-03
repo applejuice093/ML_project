@@ -83,6 +83,34 @@ def overpass_fetch(query: str, timeout: int = 200, retry_delay_s: float = 5.0) -
     raise RuntimeError(f"All Overpass endpoints failed: {last_err}")
 
 
+INHERITED_RELATION_TAGS = ("waterway", "name")
+
+
+def waterway_relation_member_tags(data: dict) -> dict[int, dict]:
+    """Map member way id -> tags inherited from its ``type=waterway`` relation.
+
+    Only ``waterway`` and ``name`` are inherited, plus ``osm_relation_id`` to
+    trace the source. Multipolygon relations (riverbank areas) are ignored:
+    their member ways are area outlines, not drain lines. If a way belongs to
+    several relations, the one with the lowest id wins (deterministic).
+    """
+    out: dict[int, dict] = {}
+    rels = sorted(
+        (el for el in data.get("elements", []) if el.get("type") == "relation"),
+        key=lambda el: el.get("id", 0),
+    )
+    for rel in rels:
+        rtags = rel.get("tags") or {}
+        if rtags.get("type") != "waterway" or "waterway" not in rtags:
+            continue
+        inherited = {k: rtags[k] for k in INHERITED_RELATION_TAGS if k in rtags}
+        inherited["osm_relation_id"] = rel["id"]
+        for m in rel.get("members") or []:
+            if m.get("type") == "way" and "ref" in m:
+                out.setdefault(m["ref"], inherited)
+    return out
+
+
 def elements_to_geojson(data: dict) -> dict:
     """Minimal OSM JSON → GeoJSON (LineStrings for ways).
 
@@ -102,9 +130,15 @@ def elements_to_geojson(data: dict) -> dict:
         prev = ways.get(el["id"])
         if prev is None or (not prev.get("tags") and el.get("tags")):
             ways[el["id"]] = el
+    parent_tags = waterway_relation_member_tags(data)
     features = []
     for el in ways.values():
         tags = el.get("tags", {}) or {}
+        # Untagged members of a type=waterway relation (e.g. a canal mapped
+        # as a relation of plain ways) inherit the relation's waterway tags,
+        # otherwise those stretches silently vanished from the network.
+        if "waterway" not in tags and el["id"] in parent_tags:
+            tags = {**parent_tags[el["id"]], **tags}
         # Skeleton copies from relation recursion can win when no tagged
         # duplicate exists; they have no waterway=* and are not drains.
         if "waterway" not in tags:
