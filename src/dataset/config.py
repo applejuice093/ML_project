@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -42,10 +43,22 @@ BBOX_KEYS = ("min_lat", "max_lat", "min_lon", "max_lon")
 
 def validate_bbox(bbox: dict[str, Any]) -> dict[str, float]:
     """Return a float-typed copy of ``bbox`` or raise ValueError if malformed."""
+    if not isinstance(bbox, dict):
+        raise ValueError(f"bbox must be a mapping, got {type(bbox).__name__}")
     missing = [k for k in BBOX_KEYS if k not in bbox]
     if missing:
         raise ValueError(f"bbox missing keys: {missing}")
-    out = {k: float(bbox[k]) for k in BBOX_KEYS}
+    out: dict[str, float] = {}
+    for k in BBOX_KEYS:
+        # bool is an int subclass; "min_lat: yes" in YAML is a typo, not 1.0.
+        if isinstance(bbox[k], bool):
+            raise ValueError(f"bbox {k} must be a number, got {bbox[k]!r}")
+        try:
+            out[k] = float(bbox[k])
+        except (TypeError, ValueError) as e:
+            raise ValueError(f"bbox {k} must be a number, got {bbox[k]!r}") from e
+        if not math.isfinite(out[k]):
+            raise ValueError(f"bbox {k} must be finite, got {bbox[k]!r}")
     if not (-90 <= out["min_lat"] < out["max_lat"] <= 90):
         raise ValueError(f"invalid latitude range: {out['min_lat']}..{out['max_lat']}")
     if not (-180 <= out["min_lon"] < out["max_lon"] <= 180):
