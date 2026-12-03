@@ -70,6 +70,15 @@ the storm window, and `rainfall_fetch` may widen the rainfall window. `pytest`
 checks every entry (`config.validate_storm`), and the scripts refuse an unknown
 or inconsistent `--storm-id`.
 
+After editing the catalog, check it in one go (bbox, every storm, duplicate ids):
+
+```bash
+python src/dataset/config.py   # prints "catalog OK" or lists every problem, exit 1
+```
+
+An empty `study_area:` or `bbox:` falls back to the built-in Vijayawada–Budameru
+bbox; non-numeric or out-of-range bbox values are reported by key name.
+
 ## Clone onto Windows
 
 ```powershell
