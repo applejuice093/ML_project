@@ -98,3 +98,20 @@ def test_split_at_missing_nodes_drops_single_point_runs():
     ]
     assert split_at_missing_nodes([1, 99, 2], coords) == []
     assert split_at_missing_nodes([], coords) == []
+
+
+def test_osm_tags_cannot_overwrite_the_way_id():
+    data = {
+        "elements": NODES
+        + [
+            {
+                "type": "way",
+                "id": 50,
+                "nodes": [1, 2],
+                "tags": {"waterway": "drain", "osm_id": "bogus", "osm_type": "node"},
+            }
+        ]
+    }
+    (feat,) = elements_to_geojson(data)["features"]
+    assert feat["properties"]["osm_id"] == 50
+    assert feat["properties"]["osm_type"] == "way"

@@ -179,10 +179,12 @@ def elements_to_geojson(data: dict) -> dict:
             {
                 "type": "Feature",
                 "geometry": geometry,
+                # Tags first so a stray "osm_id"/"osm_type" tag cannot
+                # overwrite the real way id used to trace features back.
                 "properties": {
+                    **tags,
                     "osm_id": el["id"],
                     "osm_type": "way",
-                    **tags,
                 },
             }
         )
